@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#176b52">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="買い物予算メモ">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>買い物予算メモ</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN",Meiryo,sans-serif;color:#17231e;background:#f4f7f5}
+*{box-sizing:border-box}body{margin:0;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:620px;margin:auto;padding:18px 16px 40px}
+h1{font-size:25px;margin:8px 0 4px}.sub{color:#65736c;font-size:13px;margin:0 0 18px}
+.panel{background:white;border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 2px 12px #183d2a0c}
+label{display:block;font-size:13px;color:#53635b;margin-bottom:6px}
+input{font:inherit;border:1px solid #d5dfd9;border-radius:11px;padding:12px;min-width:0;width:100%;background:#fff}
+button{font:inherit;border:0;border-radius:11px;padding:12px 14px;background:#176b52;color:white;font-weight:650}
+button.secondary{background:#e8f1ec;color:#176b52}button.danger{background:#fff0ef;color:#b43d35}
+.budgetrow{display:flex;gap:10px;align-items:end}.budgetrow>div{flex:1}
+.numbers{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.metric{background:#f1f6f3;border-radius:13px;padding:12px}.metric small{display:block;color:#65736c}.metric strong{display:block;font-size:23px;margin-top:4px}
+#remaining.negative{color:#b43d35}.addgrid{display:grid;grid-template-columns:1fr 105px 75px;gap:8px}
+.addgrid .wide{grid-column:1/-1}
+.item{display:grid;grid-template-columns:1fr auto;gap:8px;padding:12px 0;border-bottom:1px solid #edf1ee;align-items:center}
+.item:last-child{border-bottom:0}.itemname{font-weight:650}.itemmeta{font-size:13px;color:#66756d;margin-top:3px}
+.itemright{text-align:right}.itemright strong{display:block}.itemright button{padding:7px 9px;margin-top:5px;font-size:12px}
+.totalrow{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-weight:700}
+.muted{color:#738078;font-size:13px}.empty{text-align:center;color:#7b8881;padding:24px 0}
+footer{text-align:center;color:#89958e;font-size:11px;margin-top:20px}
+@media(max-width:380px){.addgrid{grid-template-columns:1fr 88px 65px}main{padding-left:12px;padding-right:12px}}
+</style>
+</head>
+<body>
+<main>
+  <h1>🛒 買い物予算メモ</h1>
+  <p class="sub">買うものを入力するだけ。合計と残り予算を自動計算。</p>
+  <section class="panel">
+    <div class="budgetrow">
+      <div><label for="budget">今日の予算（円）</label><input id="budget" type="number" min="0" step="1" inputmode="numeric" value="5000"></div>
+      <button id="clear" class="secondary">リストを空にする</button>
+    </div>
+    <div class="numbers">
+      <div class="metric"><small>買い物合計</small><strong id="total">0円</strong></div>
+      <div class="metric"><small>残り予算</small><strong id="remaining">5,000円</strong></div>
+    </div>
+  </section>
+  <section class="panel">
+    <h2 style="font-size:17px;margin:0 0 13px">商品を追加</h2>
+    <div class="addgrid">
+      <div><label for="name">商品名</label><input id="name" placeholder="例：牛乳" maxlength="50"></div>
+      <div><label for="price">単価（円）</label><input id="price" type="number" min="0" step="1" inputmode="numeric" placeholder="200"></div>
+      <div><label for="qty">個数</label><input id="qty" type="number" min="1" step="1" inputmode="numeric" value="1"></div>
+      <button id="add" class="wide">＋ リストに追加</button>
+    </div>
+  </section>
+  <section class="panel">
+    <h2 style="font-size:17px;margin:0">買い物リスト</h2>
+    <div id="items"><div class="empty">まだ商品がありません</div></div>
+    <div class="totalrow"><span>合計（税込・入力金額ベース）</span><span id="bottomTotal">0円</span></div>
+    <p class="muted">※価格は税込価格で入力してください。データはこのiPhoneのブラウザ内に保存されます。</p>
+  </section>
+  <footer>買い物予算メモ · iPhone用</footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const yen = n => Math.round(n).toLocaleString('ja-JP') + '円';
+let state = {budget:5000,items:[]};
+try { const saved=JSON.parse(localStorage.getItem('shopping-budget-v1')||'null'); if(saved&&Array.isArray(saved.items)) state=saved; } catch(e){}
+function save(){localStorage.setItem('shopping-budget-v1',JSON.stringify(state));}
+function render(){
+ $('budget').value=state.budget;
+ const total=state.items.reduce((s,x)=>s+x.price*x.qty,0), remain=state.budget-total;
+ $('total').textContent=yen(total);$('bottomTotal').textContent=yen(total);
+ $('remaining').textContent=(remain<0?'−':'')+yen(Math.abs(remain));
+ $('remaining').classList.toggle('negative',remain<0);
+ $('items').innerHTML='';
+ if(!state.items.length){$('items').innerHTML='<div class="empty">まだ商品がありません</div>';}
+ state.items.forEach((x,i)=>{
+  const el=document.createElement('div');el.className='item';
+  const left=document.createElement('div');const nm=document.createElement('div');nm.className='itemname';nm.textContent=x.name;
+  const meta=document.createElement('div');meta.className='itemmeta';meta.textContent=yen(x.price)+' × '+x.qty+'個';left.append(nm,meta);
+  const right=document.createElement('div');right.className='itemright';const sub=document.createElement('strong');sub.textContent=yen(x.price*x.qty);
+  const del=document.createElement('button');del.className='danger';del.textContent='削除';del.addEventListener('click',()=>{state.items.splice(i,1);save();render();});
+  right.append(sub,del);el.append(left,right);$('items').append(el);
+ });
+}
+$('budget').addEventListener('change',()=>{state.budget=Math.max(0,Number($('budget').value)||0);save();render();});
+$('add').addEventListener('click',()=>{
+ const name=$('name').value.trim(),price=Number($('price').value),qty=Math.max(1,Math.floor(Number($('qty').value)||1));
+ if(!name){$('name').focus();return;} if($('price').value===''||!Number.isFinite(price)||price<0){$('price').focus();return;}
+ state.items.push({name,price,qty});save();render();$('name').value='';$('price').value='';$('qty').value='1';$('name').focus();
+});
+$('name').addEventListener('keydown',e=>{if(e.key==='Enter')$('price').focus()});
+$('price').addEventListener('keydown',e=>{if(e.key==='Enter')$('add').click()});
+$('clear').addEventListener('click',()=>{if(confirm('買い物リストをすべて削除しますか？')){state.items=[];save();render();}});
+render();
+if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script>
+</body>
+</html>
